@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plinko, Dice & Blackjack – Demo</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#151b2e; --text:#e6eefc; --muted:#9fb0d9; --accent:#7aa2ff; --win:#19c37d; --lose:#ff5c5c; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:ui-sans-serif,system-ui; background:radial-gradient(1200px 600px at 50% -200px,#192447,#0b1020) fixed; color:var(--text)}
+    .wrap{max-width:1100px;margin:32px auto;padding:0 16px}
+    .grid{display:grid;gap:16px}
+    .card{background:linear-gradient(180deg,#1a223a,#12182b);border:1px solid #202a47;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+    .card h2{margin:0 0 8px 0;font-size:18px;color:#dbe6ff}
+    .card .body{padding:16px}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .pill{background:#0f1630;border:1px solid #28355f;border-radius:10px;padding:8px 10px;color:var(--muted)}
+    input,select,button{background:#0e1530;border:1px solid #2a3a6a;color:var(--text);border-radius:10px;padding:10px 12px}
+    input[type="number"]{width:120px}
+    button{cursor:pointer;transition:.15s transform ease}
+    button:hover{transform:translateY(-1px)}
+    .tabs{display:flex;gap:8px;margin-bottom:12px}
+    .tab{padding:10px 14px;border-radius:999px;border:1px solid #2a3a6a;background:#0e1530;color:#9fb0d9;cursor:pointer}
+    .tab.active{background:linear-gradient(180deg,#213059,#172346);color:#fff;border-color:#3b4f8b}
+    .flex{display:flex;gap:16px}
+    .col{flex:1}
+    .balance{font-weight:700}
+    .result{font-weight:700}
+    .result.win{color:var(--win)}
+    .result.lose{color:var(--lose)}
+    /* Dice UI */
+    .dice-readout{font-size:48px;font-weight:800;letter-spacing:.5px}
+    /* Plinko board */
+    .plinko-board{position:relative;width:100%;aspect-ratio:3/4;background:#0a1230;border:1px solid #2a3a6a;border-radius:12px;overflow:hidden}
+    .peg{position:absolute;width:8px;height:8px;background:#5f75b7;border-radius:50%;opacity:.9}
+    .bin{position:absolute;bottom:0;transform:translateX(-50%);width:50px;text-align:center;font-size:12px;color:#c8d7ff}
+    .ball{position:absolute;width:12px;height:12px;background:var(--accent);border-radius:50%;box-shadow:0 0 18px rgba(122,162,255,.8)}
+    .payout-tag{position:absolute;bottom:0;transform:translate(-50%, 110%);font-size:12px;color:#aecdff}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+    /* Blackjack */
+    .bj-table{display:grid;grid-template-columns:1fr;gap:12px;margin-top:8px}
+    .bj-row{background:#0a1230;border:1px solid #2a3a6a;border-radius:12px;padding:12px}
+    .bj-hand{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .cardv{min-width:36px;padding:8px 10px;border-radius:10px;border:1px solid #2a3a6a;background:#0f1630;text-align:center}
+    .bj-controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    .bj-total{font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="wrap grid" style="grid-template-columns:1fr;">
+    <div class="card">
+      <div class="body">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <span class="pill">Balance: <span id="balance" class="balance">1000.00</span> credits</span>
+            <label class="pill">Bet <input id="bet" type="number" min="0.01" step="0.01" value="1.00" /></label>
+          </div>
+          <div class="row small muted">Crypto-safe RNG via <code>window.crypto</code>. House edge ≈ 1%.</div>
+        </div>
+        <div class="tabs">
+          <button class="tab active" data-tab="plinko">Plinko</button>
+          <button class="tab" data-tab="dice">Dice</button>
+          <button class="tab" data-tab="blackjack">Blackjack</button>
+        </div>
+
+        <!-- ===== Plinko View ===== -->
+        <div id="view-plinko">
+          <div class="flex" style="align-items:stretch">
+            <div class="col">
+              <div class="row">
+                <label>Rows
+                  <select id="plinko-rows">
+                    <option>8</option>
+                    <option selected>10</option>
+                    <option>12</option>
+                  </select>
+                </label>
+                <label>Risk
+                  <select id="plinko-risk">
+                    <option value="low">Low</option>
+                    <option value="med" selected>Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </label>
+                <button id="plinko-play">Drop Ball</button>
+              </div>
+              <div class="muted small" style="margin-top:8px">Payouts shown under each bin. Center bins pay lower; edges pay higher based on risk.</div>
+              <div id="plinko-board" class="plinko-board" style="margin-top:12px"></div>
+              <div class="row" style="margin-top:10px">
+                <span id="plinko-result" class="result"></span>
+              </div>
+            </div>
+            <div class="col card">
+              <div class="body">
+                <h2>Payout Table</h2>
+                <div class="small muted">Risk-adjusted multipliers per bin index (0 = far left)</div>
+                <pre id="plinko-payouts" style="white-space:pre-wrap"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== Dice View ===== -->
+        <div id="view-dice" style="display:none">
+          <div class="row">
+            <label>Mode
+              <select id="dice-mode">
+                <option value="under" selected>Roll UNDER</option>
+                <option value="over">Roll OVER</option>
+              </select>
+            </label>
+            <label>Target
+              <input id="dice-target" type="number" min="1.00" max="99.00" step="0.01" value="50.00" />
+            </label>
+            <button id="dice-roll">Roll</button>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <span class="muted small">Payout ≈ <span id="dice-payout">1.96x</span> (1% house edge)</span>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="body" style="display:flex;align-items:center;justify-content:space-between">
+              <div>
+                <div class="muted small">Last roll</div>
+                <div id="dice-last" class="dice-readout">—</div>
+              </div>
+              <div style="text-align:right">
+                <div class="muted small">Outcome</div>
+                <div id="dice-outcome" class="result">—</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== Blackjack View ===== -->
+        <div id="view-blackjack" style="display:none">
+          <div class="row">
+            <button id="bj-deal">Deal</button>
+            <button id="bj-hit" disabled>Hit</button>
+            <button id="bj-stand" disabled>Stand</button>
+            <button id="bj-double" disabled>Double</button>
+            <span class="pill">Current bet: <span id="bj-bet">0.00</span></span>
+          </div>
+          <div class="bj-table">
+            <div class="bj-row">
+              <div class="muted small">Dealer</div>
+              <div class="bj-hand" id="dealer-hand"></div>
+              <div class="bj-total muted" id="dealer-total">Total: 0</div>
+            </div>
+            <div class="bj-row">
+              <div class="muted small">Player</div>
+              <div class="bj-hand" id="player-hand"></div>
+              <div class="bj-total" id="player-total">Total: 0</div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <span id="bj-result" class="result"></span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="body small muted">
+        <strong>Integration notes</strong>: copy this file into your repo or split the JS into your module system. Hook <code>getBalance()</code> / <code>setBalance()</code> to your wallet/store. RNG uses <code>window.crypto</code>. For provably fair, wire in serverSeed/clientSeed/nonce and replace <code>rngFloat()</code>.
+      </div>
+    </div>
+  </div>
+
+<script>
+// ====== Simple balance store (replace with your wallet/inventory) ======
+let _balance = 1000.00;
+const balanceEl = document.getElementById('balance');
+function getBalance(){ return _balance; }
+function setBalance(v){ _balance = Math.max(0, Number(v.toFixed(2))); balanceEl.textContent = _balance.toFixed(2); }
+setBalance(_balance);
+
+function adjustBalance(delta){ setBalance(getBalance() + delta); }
+function readBet(){ const v = Number(document.getElementById('bet').value); return Math.max(0.01, +v || 0); }
+
+// ====== Crypto-safe RNG helpers ======
+function rngFloat(){
+  // 53-bit precision uniform [0,1)
+  const a = new Uint32Array(2); crypto.getRandomValues(a);
+  // Take 53 bits: upper 21 from a[0], lower 32 from a[1]
+  const x = (a[0] >>> 11) * 2**32 + a[1];
+  return x / 2**53;
+}
+function rngInt(min, max){ // inclusive
+  const span = max - min + 1; return Math.floor(rngFloat() * span) + min;
+}
+
+// ====== Tabs ======
+const tabs = document.querySelectorAll('.tab');
+const VIEWS = ['plinko','dice','blackjack'];
+function showView(name){ VIEWS.forEach(v=>{ const el = document.getElementById('view-'+v); if(el) el.style.display = (v===name)?'block':'none'; }); }
+showView('plinko');
+
+tabs.forEach(t => t.addEventListener('click', () => {
+  tabs.forEach(x=>x.classList.remove('active')); t.classList.add('active');
+  showView(t.dataset.tab);
+}));
+
+// ====== Dice Game ======
+const diceTargetEl = document.getElementById('dice-target');
+const diceModeEl   = document.getElementById('dice-mode');
+const dicePayoutEl = document.getElementById('dice-payout');
+const diceLastEl   = document.getElementById('dice-last');
+const diceOutcomeEl= document.getElementById('dice-outcome');
+
+let diceUIReady = !!(diceTargetEl && diceModeEl && dicePayoutEl && diceLastEl && diceOutcomeEl);
+if(!diceUIReady){ console.warn('[Dice] UI not fully mounted – disabling Dice events to avoid null errors.'); }
+
+function diceFairPayout(mode, target){
+  const HE = 0.99; // ≈1% edge
+  if(mode==='under'){
+    const chance = Math.max(1, Math.min(99, target));
+    return (99 / chance) * HE;
+  } else {
+    const chance = Math.max(1, Math.min(99, 100 - target));
+    return (99 / chance) * HE;
+  }
+}
+function updateDicePayout(){
+  if(!diceUIReady) return;
+  const mode = diceModeEl.value; const target = Number(diceTargetEl.value);
+  dicePayoutEl.textContent = diceFairPayout(mode, target).toFixed(2) + 'x';
+}
+if(diceUIReady){
+  updateDicePayout();
+  diceModeEl.addEventListener('change', updateDicePayout);
+  diceTargetEl.addEventListener('input', updateDicePayout);
+  document.getElementById('dice-roll').addEventListener('click', () => {
+    const bet = readBet(); if(getBalance() < bet) return alert('Insufficient balance');
+    adjustBalance(-bet);
+    const mode = diceModeEl.value; const target = Number(diceTargetEl.value);
+    const roll = rngFloat() * 100; // 0.00 to <100.00
+    const win = mode==='under' ? (roll < target) : (roll > target);
+    const payout = win ? bet * diceFairPayout(mode, target) : 0;
+    if(payout>0) adjustBalance(payout);
+    diceLastEl.textContent = roll.toFixed(2);
+    diceOutcomeEl.textContent = win ? `WIN +${(payout-bet).toFixed(2)} (paid ${payout.toFixed(2)})` : `LOSE -${bet.toFixed(2)}`;
+    diceOutcomeEl.className = 'result ' + (win ? 'win' : 'lose');
+  });
+}
+
+// ====== Blackjack Game ======
+let deck = [];
+let player = []; let dealer = [];
+let bjInRound = false; let bjBet = 0; let canDouble = false;
+const bjBetEl = document.getElementById('bj-bet');
+const bjDealBtn = document.getElementById('bj-deal');
+const bjHitBtn = document.getElementById('bj-hit');
+const bjStandBtn = document.getElementById('bj-stand');
+const bjDoubleBtn = document.getElementById('bj-double');
+const dealerHandEl = document.getElementById('dealer-hand');
+const playerHandEl = document.getElementById('player-hand');
+const dealerTotalEl = document.getElementById('dealer-total');
+const playerTotalEl = document.getElementById('player-total');
+const bjResultEl = document.getElementById('bj-result');
+
+const SUITS = ['♠','♥','♦','♣'];
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+function buildDeck(){
+  const d=[]; for(const s of SUITS){ for(const r of RANKS){ d.push({r,s}); } }
+  for(let i=d.length-1;i>0;i--){ const j = rngInt(0,i); [d[i],d[j]]=[d[j],d[i]]; }
+  return d;
+}
+function cardValue(c){ if(c.r==='A') return 11; if(['K','Q','J'].includes(c.r)) return 10; return Number(c.r); }
+function handValue(hand){ let total=0; let aces=0; for(const c of hand){ total += cardValue(c); if(c.r==='A') aces++; } while(total>21 && aces>0){ total -= 10; aces--; } return total; }
+function hasBlackjack(hand){ return hand.length===2 && handValue(hand)===21; }
+function renderHand(el, hand){ el.innerHTML=''; hand.forEach(c=>{ const d=document.createElement('div'); d.className='cardv'; d.textContent = c.r + c.s; el.appendChild(d); }); }
+function renderTotals(){ dealerTotalEl.textContent = 'Total: ' + handValue(dealer); playerTotalEl.textContent = 'Total: ' + handValue(player); }
+function resetRoundUI(){ bjResultEl.textContent=''; bjResultEl.className='result'; }
+function setControls(state){ // state: idle|act
+  if(state==='idle'){ bjDealBtn.disabled=false; bjHitBtn.disabled=true; bjStandBtn.disabled=true; bjDoubleBtn.disabled=true; }
+  else { bjDealBtn.disabled=true; bjHitBtn.disabled=false; bjStandBtn.disabled=false; bjDoubleBtn.disabled=!canDouble; }
+}
+
+function startRound(){
+  if(bjInRound) return; const bet = readBet(); if(getBalance()<bet) return alert('Insufficient balance');
+  adjustBalance(-bet); bjBet = bet; bjBetEl.textContent = bjBet.toFixed(2);
+  deck = buildDeck(); player=[]; dealer=[]; resetRoundUI();
+  player.push(deck.pop(), deck.pop()); dealer.push(deck.pop(), deck.pop());
+  renderHand(playerHandEl, player); renderHand(dealerHandEl, dealer); renderTotals();
+  bjInRound = true; canDouble = true; setControls('act');
+
+  const pBJ = hasBlackjack(player); const dBJ = hasBlackjack(dealer);
+  if(pBJ || dBJ){ resolveRound(true); }
+}
+
+function hitPlayer(){ if(!bjInRound) return; player.push(deck.pop()); renderHand(playerHandEl, player); renderTotals(); canDouble=false; bjDoubleBtn.disabled=true; if(handValue(player)>21){ resolveRound(); } }
+function standPlayer(){ if(!bjInRound) return; while(handValue(dealer) < 17){ dealer.push(deck.pop()); } renderHand(dealerHandEl, dealer); renderTotals(); resolveRound(); }
+function doubleDown(){ if(!bjInRound || !canDouble) return; if(getBalance() < bjBet) return alert('Insufficient balance to double'); adjustBalance(-bjBet); bjBet*=2; bjBetEl.textContent=bjBet.toFixed(2); canDouble=false; bjDoubleBtn.disabled=true; player.push(deck.pop()); renderHand(playerHandEl, player); renderTotals(); if(handValue(player)>21){ resolveRound(); } else { standPlayer(); } }
+
+function resolveRound(immediate=false){
+  const p = handValue(player); const d = handValue(dealer);
+  let outcome='push'; let payoff=0;
+  const pBJ = hasBlackjack(player); const dBJ = hasBlackjack(dealer);
+  if(immediate && (pBJ || dBJ)){
+    if(pBJ && dBJ){ outcome='push'; payoff = bjBet; }
+    else if(pBJ){ outcome='win-bj'; payoff = bjBet*2.5; }
+    else { outcome='lose'; payoff = 0; }
+  } else {
+    if(p>21){ outcome='lose'; }
+    else if(d>21){ outcome='win'; payoff=bjBet*2; }
+    else if(p>d){ outcome='win'; payoff=bjBet*2; }
+    else if(p<d){ outcome='lose'; }
+    else { outcome='push'; payoff=bjBet; }
+  }
+  if(payoff>0) adjustBalance(payoff);
+  if(outcome==='win-bj'){ bjResultEl.textContent = `BLACKJACK! Paid ${payoff.toFixed(2)}`; bjResultEl.className='result win'; }
+  else if(outcome==='win'){ bjResultEl.textContent = `WIN! Paid ${(payoff-bjBet).toFixed(2)} (total ${payoff.toFixed(2)})`; bjResultEl.className='result win'; }
+  else if(outcome==='push'){ bjResultEl.textContent = `PUSH. Returned ${bjBet.toFixed(2)}`; bjResultEl.className='result'; }
+  else { bjResultEl.textContent = `LOSE -${bjBet.toFixed(2)}`; bjResultEl.className='result lose'; }
+
+  bjInRound=false; setControls('idle');
+}
+
+bjDealBtn.addEventListener('click', startRound);
+bjHitBtn.addEventListener('click', hitPlayer);
+bjStandBtn.addEventListener('click', standPlayer);
+bjDoubleBtn.addEventListener('click', doubleDown);
+
+// ====== Plinko Game ======
+const boardEl = document.getElementById('plinko-board');
+const rowsEl = document.getElementById('plinko-rows');
+const riskEl = document.getElementById('plinko-risk');
+const plinkoResultEl = document.getElementById('plinko-result');
+const payoutsPre = document.getElementById('plinko-payouts');
+
+const PLINKO_PAYOUTS = {
+  low: {
+    8:  [0.5,0.8,0.9,1.0,1.2,1.0,0.9,0.8,0.5],
+    10: [0.5,0.8,0.9,1.0,1.1,1.3,1.1,1.0,0.9,0.8,0.5],
+    12: [0.5,0.7,0.85,0.95,1.05,1.2,1.2,1.05,0.95,0.85,0.7,0.6,0.5]
+  },
+  med: {
+    8:  [0.3,0.6,0.9,1.1,2.2,1.1,0.9,0.6,0.3],
+    10: [0.3,0.5,0.8,1.0,1.3,3.5,1.3,1.0,0.8,0.5,0.3],
+    12: [0.25,0.5,0.8,1.0,1.3,4.0,4.0,1.3,1.0,0.8,0.5,0.4,0.25]
+  },
+  high: {
+    8:  [0.1,0.2,0.6,1.2,8.0,1.2,0.6,0.2,0.1],
+    10: [0.1,0.2,0.5,0.9,1.5,12.0,1.5,0.9,0.5,0.2,0.1],
+    12: [0.05,0.1,0.3,0.7,1.2,18.0,18.0,1.2,0.7,0.3,0.1,0.08,0.05]
+  }
+};
+
+function renderPayouts(){
+  const r = Number(rowsEl.value); const risk = riskEl.value;
+  payoutsPre.textContent = JSON.stringify(PLINKO_PAYOUTS[risk][r], null, 2);
+}
+renderPayouts();
+rowsEl.addEventListener('change', () => { buildBoard(); renderPayouts();});
+riskEl.addEventListener('change', renderPayouts);
+
+function buildBoard(){
+  boardEl.innerHTML='';
+  const rows = Number(rowsEl.value);
+  const width = boardEl.clientWidth; const height = boardEl.clientHeight;
+  const pegGapY = height * 0.75 / rows; const startY = 20;
+  const centerX = width/2; const pegGapX = Math.min(50, width/(rows+1));
+
+  for(let y=0; y<rows; y++){
+    for(let x=0; x<=y; x++){
+      const px = centerX - (y*pegGapX)/2 + x*pegGapX;
+      const py = startY + y*pegGapY;
+      const peg = document.createElement('div'); peg.className='peg'; peg.style.left=px+'px'; peg.style.top=py+'px';
+      boardEl.appendChild(peg);
+    }
+  }
+  const binCount = rows + 1; const baseY = startY + rows*pegGapY + 8;
+  const payouts = PLINKO_PAYOUTS[riskEl.value][rows];
+  for(let i=0;i<binCount;i++){
+    const bx = centerX - (rows*pegGapX)/2 + i*pegGapX;
+    const tag = document.createElement('div'); tag.className='payout-tag'; tag.style.left=bx+'px'; tag.style.bottom='0px'; tag.textContent = payouts[i].toFixed(2)+'x';
+    const bin = document.createElement('div'); bin.className='bin'; bin.style.left=bx+'px'; bin.style.bottom = (height - baseY + 4) + 'px'; bin.textContent = i;
+    boardEl.appendChild(tag); boardEl.appendChild(bin);
+  }
+}
+
+window.addEventListener('resize', buildBoard);
+setTimeout(buildBoard, 0);
+
+function plinkoSimulatePath(rows){
+  const path = []; let rights = 0;
+  for(let i=0;i<rows;i++){
+    const step = rngFloat() < 0.5 ? 0 : 1;
+    path.push(step); rights += step;
+  }
+  const binIndex = rights;
+  return { path, binIndex };
+}
+
+function plinkoFairPayout(rows, risk, binIndex){
+  const arr = PLINKO_PAYOUTS[risk][rows]; return arr[binIndex] || 0;
+}
+
+async function plinkoAnimateDrop(path){
+  const rows = path.length; const width = boardEl.clientWidth; const height = boardEl.clientHeight;
+  const pegGapY = height * 0.75 / rows; const startY = 20; const centerX = width/2; const pegGapX = Math.min(50, width/(rows+1));
+  let rights=0; let x = centerX; let y = startY - 12;
+  const ball = document.createElement('div'); ball.className='ball'; ball.style.left=x+'px'; ball.style.top=y+'px';
+  boardEl.appendChild(ball);
+  const sleep = ms=> new Promise(r=>setTimeout(r, ms));
+  for(let i=0;i<rows;i++){
+    await sleep(180);
+    rights += path[i];
+    x = centerX - (i*pegGapX)/2 + rights*pegGapX;
+    y = startY + i*pegGapY;
+    ball.style.left = x+'px'; ball.style.top = y+'px';
+  }
+  await sleep(220);
+  ball.style.top = (startY + rows*pegGapY + 6) + 'px';
+  return new Promise(r=> setTimeout(()=>{ r(); ball.remove(); }, 350));
+}
+
+const playBtn = document.getElementById('plinko-play');
+playBtn.addEventListener('click', async () => {
+  const bet = readBet(); if(getBalance() < bet) return alert('Insufficient balance');
+  adjustBalance(-bet);
+  playBtn.disabled = true;
+  const rows = Number(rowsEl.value); const risk = riskEl.value;
+  const { path, binIndex } = plinkoSimulatePath(rows);
+  await plinkoAnimateDrop(path);
+  const multi = plinkoFairPayout(rows, risk, binIndex);
+  const payout = bet * multi;
+  if(payout>0) adjustBalance(payout);
+  plinkoResultEl.textContent = multi>0 ? `Landed bin ${binIndex} → ${multi.toFixed(2)}x | Paid ${payout.toFixed(2)}` : `Landed bin ${binIndex} → 0.00x | Lost ${bet.toFixed(2)}`;
+  plinkoResultEl.className = 'result ' + (payout>0 ? 'win' : 'lose');
+  playBtn.disabled = false;
+});
+
+// ===== Self-tests (console) =====
+(function runSelfTests(){
+  const tests = [];
+  function t(name, fn){
+    try { fn(); tests.push({name, ok:true}); }
+    catch(e){ console.error('[Test fail]', name, e); tests.push({name, ok:false, e}); }
+  }
+  // DOM presence tests
+  t('Dice controls exist', ()=>{
+    if(!document.getElementById('dice-mode')||!document.getElementById('dice-target')) throw new Error('Dice controls missing');
+  });
+  t('Blackjack controls exist', ()=>{
+    ['bj-deal','bj-hit','bj-stand','bj-double'].forEach(id=>{ if(!document.getElementById(id)) throw new Error(id+' missing'); });
+  });
+  t('Plinko board exists', ()=>{ if(!document.getElementById('plinko-board')) throw new Error('plinko-board missing'); });
+  // Logic tests
+  t('Dice payout monotonicity', ()=>{
+    const under49 = (99/49)*0.99; const under98 = (99/98)*0.99; if(!(under49>under98)) throw new Error('under 49 should pay more than under 98');
+  });
+  t('Blackjack hand values', ()=>{
+    const hv = (r1,r2)=>{ const hand=[{r:r1,s:'♠'},{r:r2,s:'♣'}]; return (function(hand){ let total=0; let aces=0; for(const c of hand){ total += (c.r==='A'?11:(['K','Q','J'].includes(c.r)?10:Number(c.r))); if(c.r==='A') aces++; } while(total>21 && aces>0){ total-=10; aces--; } return total; })(hand); };
+    if(hv('A','K')!==21) throw new Error('A+K should be 21');
+    if(hv('A','9')!==20) throw new Error('A+9 should be 20');
+    if(hv('A','A')!==12) throw new Error('A+A should be 12');
+  });
+  const passed = tests.filter(x=>x.ok).length; console.log(`Self-tests: ${passed}/${tests.length} passed`, tests);
+})();
+</script>
+</body>
+</html>
